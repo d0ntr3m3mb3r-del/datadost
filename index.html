@@ -2763,10 +2763,13 @@ async function clearAllUserData() {
   if (!user) { toast("Please log in again, then try this once more."); return; }
 
   try {
-    var delMsgs = await sb.from("messages").delete().eq("user_id", user.id);
-    var delSnaps = await sb.from("financial_snapshots").delete().eq("user_id", user.id);
-    if (delMsgs.error || delSnaps.error) {
-      console.error("[DataDost] Clear-all-data error:", (delMsgs.error || delSnaps.error).message);
+    // One database call (clear_my_data, see clear-my-data-setup.sql) that adds the number of
+    // questions and uploads being deleted to user_plans.questions_cleared / uploads_cleared and
+    // then deletes, in one transaction — so deleting your data never hands a free user their
+    // 20 questions / 2 uploads back. The count and the delete cannot be separated.
+    var clearRes = await sb.rpc("clear_my_data", {});
+    if (clearRes.error) {
+      console.error("[DataDost] Clear-all-data error:", clearRes.error.message);
       toast("Something went wrong clearing your data — please try again.");
       return;
     }
@@ -2781,6 +2784,9 @@ async function clearAllUserData() {
   // someone happens to reload the page. Same shared reset used on logout/login —
   // see resetSessionState's comment above doLogout for why this is centralised.
   resetSessionState();
+  // resetSessionState zeroes the plan and the question/upload counts; read them back so the
+  // counter shows what is really left (deleted questions still count toward the free limit).
+  try { await initUserPlan(user); } catch (e) { /* counts refresh on next login; server still enforces */ }
 
   toast("All your data has been cleared. 🧹");
   goTo("s-dash");
@@ -6666,10 +6672,11 @@ async function deleteSelectedHistoryItems() {
   if (!user) { toast("Please log in again, then try this once more."); return; }
 
   try {
-    var delMsgs = await sb.from("messages").delete().eq("user_id", user.id).in("doc_key", docKeys);
-    var delSnaps = await sb.from("financial_snapshots").delete().eq("user_id", user.id).in("doc_key", docKeys);
-    if (delMsgs.error || delSnaps.error) {
-      console.error("[DataDost] Selective delete error:", (delMsgs.error || delSnaps.error).message);
+    // Same database call as "Clear everything" (clear_my_data), limited to the chosen documents:
+    // the deleted questions/uploads are added to the free-plan counters, then the rows are deleted.
+    var delRes = await sb.rpc("clear_my_data", { p_doc_keys: docKeys });
+    if (delRes.error) {
+      console.error("[DataDost] Selective delete error:", delRes.error.message);
       toast("Something went wrong deleting your data — please try again.");
       return;
     }
