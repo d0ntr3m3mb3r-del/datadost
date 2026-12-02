@@ -1641,38 +1641,6 @@ body.dd-dark [style*="background:#FAEEDA"]{background:#2A2010!important}
       <div id="history-loading" style="text-align:center;padding:3rem 1rem;color:var(--slate);font-size:.85rem">Loading your conversations...</div>
     </div>
   </div>
-  <div id="dd-confirm-overlay" style="display:none;position:fixed;inset:0;background:rgba(26,26,46,.45);z-index:500;align-items:center;justify-content:center;padding:1.25rem">
-
-  <!-- WAITLIST MODAL — appears when user clicks any "Join waitlist" button -->
-  <div id="dd-waitlist-overlay" style="display:none;position:fixed;inset:0;background:rgba(26,26,46,.55);z-index:510;align-items:center;justify-content:center;padding:1.25rem">
-    <div style="background:var(--white);border-radius:18px;padding:1.6rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.18)">
-      <div style="width:48px;height:48px;border-radius:50%;background:var(--green-l);display:flex;align-items:center;justify-content:center;margin:0 auto 14px">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.5 2.5L16 9"/></svg>
-      </div>
-      <div style="display:inline-flex;align-items:center;gap:5px;background:var(--green-l);color:var(--green);border-radius:999px;padding:3px 12px;font-size:.75rem;font-weight:600;margin-bottom:10px">You're on the list!</div>
-      <p style="font-size:.95rem;font-weight:700;color:var(--ink);margin:0 0 5px">DataDost Plus — coming soon</p>
-      <p style="font-size:.8rem;color:var(--slate);margin:0 0 14px;line-height:1.6">We'll email you at <span id="wl-email" style="color:var(--sf);font-weight:600"></span> the moment it's available.</p>
-      <div style="background:var(--green-l);border-radius:10px;padding:10px 13px;margin-bottom:14px;text-align:left">
-        <div style="font-size:.75rem;font-weight:600;color:var(--green);margin-bottom:4px">What you get on Plus</div>
-        <div style="font-size:.78rem;color:var(--ink-s);line-height:1.7">✓ Unlimited uploads &amp; questions<br>✓ Month-over-month comparisons<br>✓ DataDost Credit Pulse™<br>✓ Priority support</div>
-      </div>
-      <button type="button" onclick="shareOnWhatsApp();document.getElementById('dd-waitlist-overlay').style.display='none';" style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:.7rem;border-radius:100px;background:var(--sf);color:#fff;border:none;font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer;margin-bottom:8px">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.125.557 4.126 1.535 5.857L0 24l6.335-1.652C8.024 23.385 9.96 24 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.89 0-3.663-.513-5.188-1.41l-.371-.22-3.762.981.999-3.651-.244-.38A9.94 9.94 0 0 1 2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/></svg>
-        Share with a friend
-      </button>
-      <button type="button" onclick="document.getElementById('dd-waitlist-overlay').style.display='none';" style="width:100%;padding:.6rem;border-radius:100px;background:none;border:1px solid var(--border);font-family:inherit;font-size:.82rem;cursor:pointer;color:var(--slate)">Back to DataDost</button>
-    </div>
-  </div>
-    <div style="background:var(--white);border-radius:16px;padding:1.5rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.18)">
-      <div id="dd-confirm-icon-wrap" style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto .85rem"></div>
-      <div id="dd-confirm-title" style="font-family:Sora,sans-serif;font-weight:700;font-size:1rem;color:var(--ink);margin-bottom:.35rem"></div>
-      <div id="dd-confirm-body" style="font-size:.85rem;color:var(--slate);line-height:1.5;margin-bottom:1.25rem"></div>
-      <div style="display:flex;gap:.6rem">
-        <button type="button" id="dd-confirm-cancel-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid var(--border);background:var(--white);font-family:inherit;font-size:.85rem;font-weight:600;color:var(--ink);cursor:pointer"></button>
-        <button type="button" id="dd-confirm-ok-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid transparent;font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer"></button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <!-- ═══ SCREEN: PROFILE ═══ -->
@@ -4219,10 +4187,10 @@ async function handleExactDuplicateFile(existingKey) {
   }
   var openIt = await showConfirmModal({
     tone: "info",
-    title: "You've already added this file",
-    body: "This is the same file as " + label + (when ? ", added on " + when : "") + ". I won't read it again, so it won't use another upload.",
-    okLabel: "Open it",
-    cancelLabel: "Close",
+    title: "You've already uploaded this file",
+    body: "Please use a different file — this one is the same as " + label + (when ? ", added on " + when : "") + ". I won't read it again, so it won't use another upload.",
+    okLabel: "Open that document",
+    cancelLabel: "Choose another file",
     dismissOnOutsideTap: false
   });
   resetUploadBoxVisuals();
@@ -7894,5 +7862,38 @@ initSupabase().then(function() { renderChat(); });
   });
 })();
 </script>
+<!-- Pop-up boxes live at page level (not inside a screen) so they show on every screen -->
+  <div id="dd-confirm-overlay" style="display:none;position:fixed;inset:0;background:rgba(26,26,46,.45);z-index:500;align-items:center;justify-content:center;padding:1.25rem">
+
+  <!-- WAITLIST MODAL — appears when user clicks any "Join waitlist" button -->
+  <div id="dd-waitlist-overlay" style="display:none;position:fixed;inset:0;background:rgba(26,26,46,.55);z-index:510;align-items:center;justify-content:center;padding:1.25rem">
+    <div style="background:var(--white);border-radius:18px;padding:1.6rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.18)">
+      <div style="width:48px;height:48px;border-radius:50%;background:var(--green-l);display:flex;align-items:center;justify-content:center;margin:0 auto 14px">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.5 2.5L16 9"/></svg>
+      </div>
+      <div style="display:inline-flex;align-items:center;gap:5px;background:var(--green-l);color:var(--green);border-radius:999px;padding:3px 12px;font-size:.75rem;font-weight:600;margin-bottom:10px">You're on the list!</div>
+      <p style="font-size:.95rem;font-weight:700;color:var(--ink);margin:0 0 5px">DataDost Plus — coming soon</p>
+      <p style="font-size:.8rem;color:var(--slate);margin:0 0 14px;line-height:1.6">We'll email you at <span id="wl-email" style="color:var(--sf);font-weight:600"></span> the moment it's available.</p>
+      <div style="background:var(--green-l);border-radius:10px;padding:10px 13px;margin-bottom:14px;text-align:left">
+        <div style="font-size:.75rem;font-weight:600;color:var(--green);margin-bottom:4px">What you get on Plus</div>
+        <div style="font-size:.78rem;color:var(--ink-s);line-height:1.7">✓ Unlimited uploads &amp; questions<br>✓ Month-over-month comparisons<br>✓ DataDost Credit Pulse™<br>✓ Priority support</div>
+      </div>
+      <button type="button" onclick="shareOnWhatsApp();document.getElementById('dd-waitlist-overlay').style.display='none';" style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:.7rem;border-radius:100px;background:var(--sf);color:#fff;border:none;font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer;margin-bottom:8px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.125.557 4.126 1.535 5.857L0 24l6.335-1.652C8.024 23.385 9.96 24 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.89 0-3.663-.513-5.188-1.41l-.371-.22-3.762.981.999-3.651-.244-.38A9.94 9.94 0 0 1 2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/></svg>
+        Share with a friend
+      </button>
+      <button type="button" onclick="document.getElementById('dd-waitlist-overlay').style.display='none';" style="width:100%;padding:.6rem;border-radius:100px;background:none;border:1px solid var(--border);font-family:inherit;font-size:.82rem;cursor:pointer;color:var(--slate)">Back to DataDost</button>
+    </div>
+  </div>
+    <div style="background:var(--white);border-radius:16px;padding:1.5rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.18)">
+      <div id="dd-confirm-icon-wrap" style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto .85rem"></div>
+      <div id="dd-confirm-title" style="font-family:Sora,sans-serif;font-weight:700;font-size:1rem;color:var(--ink);margin-bottom:.35rem"></div>
+      <div id="dd-confirm-body" style="font-size:.85rem;color:var(--slate);line-height:1.5;margin-bottom:1.25rem"></div>
+      <div style="display:flex;gap:.6rem">
+        <button type="button" id="dd-confirm-cancel-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid var(--border);background:var(--white);font-family:inherit;font-size:.85rem;font-weight:600;color:var(--ink);cursor:pointer"></button>
+        <button type="button" id="dd-confirm-ok-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid transparent;font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer"></button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
