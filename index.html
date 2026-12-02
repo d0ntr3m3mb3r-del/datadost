@@ -7865,6 +7865,16 @@ initSupabase().then(function() { renderChat(); });
 <!-- Pop-up boxes live at page level (not inside a screen) so they show on every screen -->
   <div id="dd-confirm-overlay" style="display:none;position:fixed;inset:0;background:rgba(26,26,46,.45);z-index:500;align-items:center;justify-content:center;padding:1.25rem">
 
+    <div style="background:var(--white);border-radius:16px;padding:1.5rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.18)">
+      <div id="dd-confirm-icon-wrap" style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto .85rem"></div>
+      <div id="dd-confirm-title" style="font-family:Sora,sans-serif;font-weight:700;font-size:1rem;color:var(--ink);margin-bottom:.35rem"></div>
+      <div id="dd-confirm-body" style="font-size:.85rem;color:var(--slate);line-height:1.5;margin-bottom:1.25rem"></div>
+      <div style="display:flex;gap:.6rem">
+        <button type="button" id="dd-confirm-cancel-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid var(--border);background:var(--white);font-family:inherit;font-size:.85rem;font-weight:600;color:var(--ink);cursor:pointer"></button>
+        <button type="button" id="dd-confirm-ok-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid transparent;font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer"></button>
+      </div>
+    </div>
+  </div>
   <!-- WAITLIST MODAL — appears when user clicks any "Join waitlist" button -->
   <div id="dd-waitlist-overlay" style="display:none;position:fixed;inset:0;background:rgba(26,26,46,.55);z-index:510;align-items:center;justify-content:center;padding:1.25rem">
     <div style="background:var(--white);border-radius:18px;padding:1.6rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.18)">
@@ -7883,16 +7893,6 @@ initSupabase().then(function() { renderChat(); });
         Share with a friend
       </button>
       <button type="button" onclick="document.getElementById('dd-waitlist-overlay').style.display='none';" style="width:100%;padding:.6rem;border-radius:100px;background:none;border:1px solid var(--border);font-family:inherit;font-size:.82rem;cursor:pointer;color:var(--slate)">Back to DataDost</button>
-    </div>
-  </div>
-    <div style="background:var(--white);border-radius:16px;padding:1.5rem;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.18)">
-      <div id="dd-confirm-icon-wrap" style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto .85rem"></div>
-      <div id="dd-confirm-title" style="font-family:Sora,sans-serif;font-weight:700;font-size:1rem;color:var(--ink);margin-bottom:.35rem"></div>
-      <div id="dd-confirm-body" style="font-size:.85rem;color:var(--slate);line-height:1.5;margin-bottom:1.25rem"></div>
-      <div style="display:flex;gap:.6rem">
-        <button type="button" id="dd-confirm-cancel-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid var(--border);background:var(--white);font-family:inherit;font-size:.85rem;font-weight:600;color:var(--ink);cursor:pointer"></button>
-        <button type="button" id="dd-confirm-ok-btn" style="flex:1;padding:.65rem;border-radius:10px;border:1px solid transparent;font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer"></button>
-      </div>
     </div>
   </div>
 </body>
