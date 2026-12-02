@@ -7722,6 +7722,10 @@ function showWaitlistModal(planWanted) {
   var overlay = document.getElementById("dd-waitlist-overlay");
   if (overlay) overlay.style.display = "flex";
 }
+// The "Join waitlist" buttons and the pop-up's "Share with a friend" button call these from inline
+// onclick="" attributes, which can only see window — without this they silently do nothing.
+window.showWaitlistModal = showWaitlistModal;
+window.shareOnWhatsApp = shareOnWhatsApp;
 
 function toast(msg) {
   var t = document.getElementById("toast");
