@@ -12,7 +12,7 @@
 // so a link can't be forged or guessed, only ever generated server-side by us.
 //
 // IMPORTANT — scope of what this flag controls: unsubscribed_from_nudges ONLY
-// ever gates the monthly re-engagement/nudge emails. It must never be checked
+// ever gates the re-engagement/nudge emails. It must never be checked
 // anywhere that sends transactional email (signup confirmation, password reset,
 // security notices) — those are not marketing email and must always be sent
 // regardless of this flag. That distinction is a real compliance line, not a
@@ -155,7 +155,7 @@ export default async function handler(req, res) {
 
     return res.status(200).send(renderPage({
       success: true,
-      message: "You won't get monthly nudge emails from DataDost anymore. You'll still receive account emails like sign-in confirmations, if you ever need one.",
+      message: "You won't get nudge emails from DataDost anymore. You'll still receive account emails like sign-in confirmations, if you ever need one.",
     }));
   } catch (err) {
     console.error('[DataDost] Unsubscribe error:', err.message);

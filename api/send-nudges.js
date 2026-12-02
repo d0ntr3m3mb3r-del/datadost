@@ -1,15 +1,20 @@
-// api/send-nudges.js — Monthly re-engagement email sender.
+// api/send-nudges.js — Re-engagement email sender (twice a month).
 //
-// Triggered by Vercel Cron on the 1st of every month at 1:30 AM UTC (~7:00 AM IST).
+// Triggered by Vercel Cron on the 1st and 15th of every month at 1:30 AM UTC (~7:00 AM IST).
+//   1st  — the regular nudge emails below (never-uploaded / went-quiet, optional news box).
+//   15th — a short BFIP news email to the same two segments: one fresh Bharat Finance Impact
+//          Portal item (read from news_ticker, which sync-ticker.js fills from BFIP) plus a
+//          button to ask DataDost about it. If there is no fresh item, nothing is sent that run.
 // Protected by CRON_SECRET — identical pattern to sync-ticker.js.
 //
 // TWO SEGMENTS (resolved at query time, no manual list needed):
 //   Segment 1 — signed up, never uploaded a document (upload_count = 0)
 //   Segment 2 — uploaded at least once, then went quiet (last_active_at > 20 days ago)
 //
-// DEDUP GUARD: checks last_nudge_sent_at per user — anyone who already received a
-// nudge in the current calendar month is skipped. This means if the cron fires
-// twice for any reason (Vercel retry, manual test), nobody gets a duplicate.
+// DEDUP GUARD: checks last_nudge_sent_at per user — anyone who received a nudge in the
+// last NUDGE_MIN_GAP_DAYS days is skipped. This means if the cron fires twice for any
+// reason (Vercel retry, manual test), nobody gets a duplicate. The 1st and 15th are 14+
+// days apart, so both scheduled runs always clear the guard.
 //
 // UNSUBSCRIBE: generates a signed HMAC-SHA256 token per user (same secret as
 // unsubscribe.js uses to verify). Link format:
@@ -46,6 +51,14 @@ const FROM_ADDRESS = 'DataDost <hello@datadost.in>';
 
 // Inactivity threshold — users active within this many days are skipped.
 const INACTIVITY_DAYS = 20;
+
+// Minimum gap between two nudge emails to the same user (see DEDUP GUARD above).
+const NUDGE_MIN_GAP_DAYS = 10;
+
+// The 15th-of-month run (UTC) sends the BFIP news email instead of the regular nudge.
+function isMidMonthRun(now) {
+  return now.getUTCDate() >= 15;
+}
 
 // News content staleness threshold — if the most recent ticker item is older
 // than this, we omit the news section rather than show stale content.
@@ -98,13 +111,16 @@ function buildUnsubLink(userId) {
 
 // ── Dedup guard ───────────────────────────────────────────────────────────────
 
-// Returns true if the user has already been nudged in the current calendar month.
-function alreadyNudgedThisMonth(lastNudgeSentAt) {
+// Returns true if the user was nudged within the last NUDGE_MIN_GAP_DAYS days.
+function alreadyNudgedRecently(lastNudgeSentAt) {
   if (!lastNudgeSentAt) return false;
-  const last = new Date(lastNudgeSentAt);
-  const now = new Date();
-  return last.getUTCFullYear() === now.getUTCFullYear() &&
-         last.getUTCMonth() === now.getUTCMonth();
+  const ageDays = (Date.now() - new Date(lastNudgeSentAt).getTime()) / (1000 * 60 * 60 * 24);
+  return ageDays < NUDGE_MIN_GAP_DAYS;
+}
+
+function escapeHtml(text) {
+  return String(text == null ? '' : text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // ── News freshness check ──────────────────────────────────────────────────────
@@ -193,7 +209,7 @@ function templateBase({ preheader, bodyContent, firstName, unsubLink }) {
             <p style="margin:0;font-size:11px;color:#5A5A6A;line-height:1.6;">
               You're receiving this because you signed up at <a href="${APP_URL}" style="color:#E86832;text-decoration:none;">datadost.in</a>.
               This is not a transactional email — your account emails (sign-in, password reset) are always sent regardless of this preference.<br><br>
-              <a href="${unsubLink}" style="color:#5A5A6A;text-decoration:underline;">Unsubscribe from these monthly emails</a>
+              <a href="${unsubLink}" style="color:#5A5A6A;text-decoration:underline;">Unsubscribe from these emails</a>
               &nbsp;·&nbsp;
               <a href="mailto:feedback@datadost.in" style="color:#5A5A6A;text-decoration:underline;">feedback@datadost.in</a>
             </p>
@@ -302,6 +318,46 @@ function buildWentQuietEmail({ firstName, unsubLink, dashboardUrl, questionsRema
   return { subject, html: templateBase({ preheader, bodyContent, firstName, unsubLink }) };
 }
 
+// Mid-month email — one fresh BFIP item, with a button to ask DataDost about it.
+// hasUploaded only changes one sentence: whether DataDost can already look at the user's own statement.
+function buildBfipEmail({ firstName, unsubLink, dashboardUrl, newsItem, hasUploaded }) {
+  const subject = 'From BFIP: ' + String(newsItem.headline || '').slice(0, 80);
+  const preheader = 'A change that may affect your money — ask DataDost what it means for you.';
+
+  function bodyContent(displayName) {
+    const personal = hasUploaded
+      ? 'Ask DataDost what it could mean for you, using the statements you have already added.'
+      : 'Upload a bank statement and DataDost can show how this could affect your own money.';
+    return `
+      <p style="margin:0 0 20px;font-size:17px;font-weight:700;color:#ffffff;line-height:1.4;">Hi ${escapeHtml(displayName)},</p>
+      <p style="margin:0 0 16px;font-size:14px;color:#C7C7CC;line-height:1.7;">Here is something from the Bharat Finance Impact Portal (BFIP) that working Indians are talking about:</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background-color:#1A1A22;border-radius:10px;overflow:hidden;">
+        <tr>
+          <td style="padding:16px 18px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;color:#E86832;text-transform:uppercase;margin-bottom:6px;">BFIP update</div>
+            <div style="font-size:14px;font-weight:700;color:#ffffff;line-height:1.4;margin-bottom:6px;">${escapeHtml(newsItem.headline)}</div>
+            <div style="font-size:12px;color:#8A8A9A;line-height:1.6;">${escapeHtml(newsItem.blurb)}</div>
+            ${newsItem.ask_prompt
+              ? `<p style="margin:10px 0 0;font-size:11px;color:#5A5A6A;font-style:italic;">Try asking DataDost: "${escapeHtml(newsItem.ask_prompt)}"</p>`
+              : ''}
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0 0 24px;font-size:14px;color:#C7C7CC;line-height:1.7;">${personal}</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
+        <tr>
+          <td style="background-color:#E86832;border-radius:999px;padding:13px 28px;">
+            <a href="${dashboardUrl}" style="color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;display:block;">Ask DataDost about this →</a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0;font-size:12px;color:#5A5A6A;line-height:1.5;">No bank account linking. No sharing passwords. We never store your PAN or Aadhaar.</p>
+    `;
+  }
+
+  return { subject, html: templateBase({ preheader, bodyContent, firstName, unsubLink }) };
+}
+
 // ── Main handler ──────────────────────────────────────────────────────────────
 
 export default async function handler(req, res) {
@@ -338,6 +394,13 @@ export default async function handler(req, res) {
     } catch (e) {
       // Non-fatal — Segment-2 emails will just omit the news section.
       console.warn('[DataDost] send-nudges: could not fetch news_ticker:', e.message);
+    }
+
+    // 15th-of-month run: BFIP news email. No fresh item = nothing to say, so nothing is sent.
+    const midMonth = isMidMonthRun(new Date());
+    if (midMonth && (!newsItem || isNewsStale(newsItem.published_at))) {
+      console.log('[DataDost] send-nudges: mid-month run skipped — no fresh BFIP item.');
+      return res.status(200).json({ ok: true, sent: 0, skipped: 'no fresh BFIP item' });
     }
 
     // ── 2. Fetch candidates from user_plans ───────────────────────────────
@@ -446,8 +509,8 @@ export default async function handler(req, res) {
       const userInfo = userMap[uid];
       if (!userInfo || !userInfo.email) continue; // no email found — skip
 
-      // Dedup: skip if already nudged this calendar month.
-      if (alreadyNudgedThisMonth(row.last_nudge_sent_at)) continue;
+      // Dedup: skip if nudged in the last NUDGE_MIN_GAP_DAYS days.
+      if (alreadyNudgedRecently(row.last_nudge_sent_at)) continue;
 
       // uploads_cleared = documents already removed by the 30-day clearing job; they still count as uploads,
       // so a user whose old data was cleared is not mistaken for someone who never uploaded.
@@ -489,12 +552,14 @@ export default async function handler(req, res) {
     for (const user of seg1) {
       try {
         const unsubLink = buildUnsubLink(user.uid);
-        const dashboardUrl = `${APP_URL}?utm_source=email&utm_medium=nudge&utm_campaign=never_uploaded`;
-        const { subject, html } = buildNeverUploadedEmail({
-          firstName: user.firstName,
-          unsubLink,
-          dashboardUrl,
-        });
+        const dashboardUrl = `${APP_URL}?utm_source=email&utm_medium=nudge&utm_campaign=${midMonth ? 'bfip_mid_month' : 'never_uploaded'}`;
+        const { subject, html } = midMonth
+          ? buildBfipEmail({ firstName: user.firstName, unsubLink, dashboardUrl, newsItem, hasUploaded: false })
+          : buildNeverUploadedEmail({
+              firstName: user.firstName,
+              unsubLink,
+              dashboardUrl,
+            });
         await sendEmail({ to: user.email, subject, html });
         await stampSent(user.uid);
         sent++;
@@ -511,7 +576,7 @@ export default async function handler(req, res) {
     for (const user of seg2) {
       try {
         const unsubLink = buildUnsubLink(user.uid);
-        const dashboardUrl = `${APP_URL}?utm_source=email&utm_medium=nudge&utm_campaign=went_quiet`;
+        const dashboardUrl = `${APP_URL}?utm_source=email&utm_medium=nudge&utm_campaign=${midMonth ? 'bfip_mid_month' : 'went_quiet'}`;
         const questionsRemaining = Math.max(
           0,
           (20 + (user.row.bonus_questions_earned || 0)) -
@@ -520,13 +585,15 @@ export default async function handler(req, res) {
           // how many bonus questions have been consumed. This is a best-effort display
           // figure in the email — the authoritative gate is always enforced server-side.
         );
-        const { subject, html } = buildWentQuietEmail({
-          firstName: user.firstName,
-          unsubLink,
-          dashboardUrl,
-          questionsRemaining,
-          newsItem,
-        });
+        const { subject, html } = midMonth
+          ? buildBfipEmail({ firstName: user.firstName, unsubLink, dashboardUrl, newsItem, hasUploaded: true })
+          : buildWentQuietEmail({
+              firstName: user.firstName,
+              unsubLink,
+              dashboardUrl,
+              questionsRemaining,
+              newsItem,
+            });
         await sendEmail({ to: user.email, subject, html });
         await stampSent(user.uid);
         sent++;
@@ -538,7 +605,7 @@ export default async function handler(req, res) {
       await sleep(120);
     }
 
-    const summary = { ok: true, sent, errors, seg1: seg1.length, seg2: seg2.length };
+    const summary = { ok: true, run: midMonth ? 'mid-month-bfip' : 'start-of-month', sent, errors, seg1: seg1.length, seg2: seg2.length };
     console.log('[DataDost] send-nudges complete:', summary);
     return res.status(200).json(summary);
 
