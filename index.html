@@ -2055,6 +2055,11 @@ var pendingUniqueKey = ""; // the doc_key generated at analysis time, BEFORE the
                             // all addressable by the exact same key, instead of three different schemes drifting apart.
 var uploadQueue = []; // files still waiting their turn in a multi-document upload
 var uploadQueueTotal = 0; // 0 = not currently in a batch; >1 = "file X of N" batch in progress
+// Duplicate-document checks. currentFileHash is the SHA-256 fingerprint of the file the user just picked
+// (computed in the browser, set in the Analyse click handler); knownFileHashes maps the fingerprint of
+// every document already saved for this user to its doc_key. A one-way fingerprint only, never the file.
+var currentFileHash = "";
+var knownFileHashes = {};
 var lastMsgTimestamp = null; // tracks gaps between messages so a session divider can be shown
 var pendingFollowupQuestion = ""; // a question DataDost wants to ask about an unusual transaction
 var uploadedDocContext = "";
@@ -2249,6 +2254,13 @@ async function initUserPlan(user) {
     }
     var msgs = await sb.from("messages").select("id", { count: "exact" }).eq("user_id", user.id).eq("role", "user");
     if (!msgs.error) sessionQuestionCount = (msgs.count || 0) + (userPlan.questions_cleared || 0);
+
+    // Fingerprints of documents already saved, for the "you already added this file" check. Kept as its
+    // own small query so that if the file_hash column is not there yet, only this check switches off.
+    var hashRows = await sb.from("financial_snapshots").select("doc_key,file_hash").eq("user_id", user.id).not("file_hash", "is", null);
+    if (!hashRows.error && hashRows.data) {
+      hashRows.data.forEach(function(r) { if (r.file_hash && r.doc_key) knownFileHashes[r.file_hash] = r.doc_key; });
+    }
 
     console.log("[DataDost] Plan loaded:", userPlan.plan, "| Qs used:", sessionQuestionCount, "| Uploads:", sessionUploadCount);
   } catch (err) {
@@ -2486,7 +2498,8 @@ async function loadDashboardFromSnapshots() {
       shortCode: snapShortCode,
       docTypeLabel: fallbackLabelFor(snap.doc_type),
       currency: snap.currency || "INR",
-      incomeFlagged: false
+      incomeFlagged: false,
+      periodKey: (snap.months_covered || []).map(function(m) { return String(m).toLowerCase().replace(/[^a-z0-9]/g, ""); }).join(",")
     };
     var acctInfo = accountInfoFor(snap.doc_type, snap.doc_name, snap.account_id);
     // Use this snapshot's REAL doc_key when we have one — that's the exact same key its
@@ -2693,6 +2706,8 @@ function resetSessionState() {
   userPlan = { plan: "free", ref_code: "", bonus_questions_earned: 0, bonus_questions_used: 0, waitlisted: false };
   sessionQuestionCount = 0;
   sessionUploadCount = 0;
+  currentFileHash = "";
+  knownFileHashes = {};
   bannerDismissed = false;
   var planBanner = document.getElementById("plan-warn-banner");
   var planPaywall = document.getElementById("plan-paywall");
@@ -4141,10 +4156,131 @@ document.getElementById("btn-force-reset").addEventListener("click", function() 
   toast("Ready for your next document! 📄");
 });
 
+// ── DUPLICATE-DOCUMENT CHECKS ──
+// 1) Exact same file: fingerprinted in the browser BEFORE anything is read or counted. If this user
+//    already added the identical file, nothing is sent to the AI and no upload is used.
+// 2) Look-alike (same statement downloaded again, so different bytes): after the read, the figures are
+//    compared with the documents already added; if they match the user chooses (see analyseRealDocument).
+// Both fail open: if a fingerprint cannot be made, or nothing matches, the upload goes ahead as before.
+async function hashFile(file) {
+  try {
+    if (!file || !file.arrayBuffer || !window.crypto || !window.crypto.subtle) return "";
+    var digest = await window.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    return Array.prototype.map.call(new Uint8Array(digest), function(b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  } catch (err) {
+    return "";
+  }
+}
+
+function findDocKeyByHash(hash) {
+  var key = hash ? knownFileHashes[hash] : "";
+  return (key && sessionDocuments[key]) ? key : "";
+}
+
+function formatDocAddedDate(stored) {
+  if (!stored || !stored.createdAt) return "";
+  var dt = new Date(stored.createdAt);
+  return isNaN(dt.getTime()) ? "" : dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+// Hands the upload box back, then moves on to the next queued file if there is one.
+function skipDuplicateFileAndContinue() {
+  resetUploadBoxVisuals();
+  document.getElementById("dz").classList.remove("read");
+  if (uploadQueue.length > 0) {
+    var nextFile = uploadQueue.shift();
+    handleFile(nextFile);
+    document.getElementById("consent-check").checked = true;
+    setTimeout(function() { document.getElementById("btn-analyse").click(); }, 300);
+  } else if (uploadQueueTotal > 1) {
+    toast("🎉 All " + uploadQueueTotal + " documents handled — check your sidebar!");
+    uploadQueueTotal = 0;
+  }
+}
+
+// Shows the existing document instead of adding a new one. Same navigation as "Ask DataDost now".
+function openExistingDocument(existingKey) {
+  var stored = sessionDocuments[existingKey];
+  if (!stored) return;
+  selectRealDoc(existingKey, stored.type, stored.name, true);
+  uploadQueue = [];
+  uploadQueueTotal = 0;
+  goTo("s-chat");
+}
+
+async function handleExactDuplicateFile(existingKey) {
+  var stored = sessionDocuments[existingKey];
+  var label = stored ? (stored.shortCode || stored.name) : "";
+  var when = formatDocAddedDate(stored);
+  if (uploadQueue.length > 0 || uploadQueueTotal > 1) {
+    toast("Skipped " + (curFile ? curFile.name : "a file") + " — you already added it" + (when ? " on " + when : ""));
+    skipDuplicateFileAndContinue();
+    return;
+  }
+  var openIt = await showConfirmModal({
+    tone: "info",
+    title: "You've already added this file",
+    body: "This is the same file as " + label + (when ? ", added on " + when : "") + ". I won't read it again, so it won't use another upload.",
+    okLabel: "Open it",
+    cancelLabel: "Close",
+    dismissOnOutsideTap: false
+  });
+  resetUploadBoxVisuals();
+  document.getElementById("dz").classList.remove("read");
+  if (openIt) openExistingDocument(existingKey);
+}
+
+// Compares a freshly read document with those already added. Matches on the extracted figures (not the
+// name, which the AI words differently on each read). A different statement period never matches.
+function findLookAlikeDoc(figures, type) {
+  function has(n) { return n !== null && n !== undefined && n !== 0; }
+  function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  var best = null;
+  Object.keys(sessionDocuments).forEach(function(key) {
+    var d = sessionDocuments[key];
+    var f = d && d.dashboardData;
+    if (!f || d.type !== type) return;
+    if ((f.currency || "INR") !== (figures.currency || "INR")) return;
+    if (figures.periodKey && f.periodKey && figures.periodKey !== f.periodKey) return;
+    var same = 0, diff = 0;
+    [[figures.income, f.income], [figures.spending, f.spending], [figures.saved, f.saved],
+     [figures.openingBalance, f.openingBalance], [figures.closingBalance, f.closingBalance]].forEach(function(p) {
+      var aHas = has(p[0]), bHas = has(p[1]);
+      if (!aHas && !bHas) return;
+      if (aHas && bHas && Math.round(p[0]) === Math.round(p[1])) same++; else diff++;
+    });
+    var ratio = 0;
+    var aCats = figures.bars || [], bCats = f.bars || [];
+    if (aCats.length > 0 && bCats.length > 0) {
+      var seen = {};
+      bCats.forEach(function(c) { seen[norm(c.l) + "|" + Math.round(c.a)] = true; });
+      var hits = aCats.filter(function(c) { return seen[norm(c.l) + "|" + Math.round(c.a)]; }).length;
+      ratio = hits / Math.max(aCats.length, bCats.length);
+    }
+    var samePeriod = !!(figures.periodKey && f.periodKey && figures.periodKey === f.periodKey);
+    var isMatch =
+      (diff === 0 && same >= 2) ||
+      (diff <= 1 && same >= 3) ||
+      (diff === 0 && same >= 1 && (ratio >= 0.6 || samePeriod)) ||
+      (diff === 0 && same === 0 && aCats.length >= 3 && ratio >= 0.8);
+    if (!isMatch) return;
+    var score = same * 2 + ratio - diff;
+    if (!best || score > best.score) best = { key: key, score: score };
+  });
+  return best ? best.key : "";
+}
+
 document.getElementById("btn-analyse").addEventListener("click", async function(e) {
   e.stopPropagation();
   if (!document.getElementById("consent-check").checked) {
     toast("Please tick the consent box first — your choice, your data 🙏");
+    return;
+  }
+  // Exact-duplicate check, before anything is opened, read or counted.
+  currentFileHash = await hashFile(curFile);
+  var exactKey = findDocKeyByHash(currentFileHash);
+  if (exactKey) {
+    await handleExactDuplicateFile(exactKey);
     return;
   }
   var preUnlockedB64 = null;
@@ -5166,6 +5302,10 @@ async function analyseRealDocument(opts) {
       // If the model genuinely didn't report a PERIOD line for some reason, fall back to
       // "this upload represents one month" so older behaviour still degrades gracefully
       // rather than breaking the snapshot save below.
+      // Remembered BEFORE the fallback below, so the look-alike check only trusts a period the document really showed.
+      var periodKey = periodMonths.length > 0
+        ? periodMonths.map(function(m) { return m.toLowerCase().replace(/[^a-z0-9]/g, ""); }).join(",")
+        : "";
       if (periodMonths.length === 0) {
         periodMonths = [new Date().toLocaleDateString("en-IN", { month: "short", year: "numeric" })];
       }
@@ -5268,8 +5408,41 @@ async function analyseRealDocument(opts) {
           shortCode: detectedShortCode || docTypeName,
           docTypeLabel: docTypeName,
           currency: docCurrency, // the document's REAL currency — never converted, just remembered
-          incomeFlagged: hasIncomeConcept && !incomeIsPlausible // so the UI can explain WHY these cards are hidden
+          incomeFlagged: hasIncomeConcept && !incomeIsPlausible, // so the UI can explain WHY these cards are hidden
+          periodKey: periodKey // statement months as printed; used only by the look-alike duplicate check
         };
+
+        // ── LOOK-ALIKE CHECK ── same statement downloaded again (different file bytes, same figures).
+        // Runs on a first scan only, never on the re-reads of the reading-quality ladder.
+        if (!opts.reply && !opts.heavy) {
+          var lookAlikeKey = findLookAlikeDoc(realDashboardData, docType);
+          if (lookAlikeKey) {
+            var laStored = sessionDocuments[lookAlikeKey];
+            var laWhen = formatDocAddedDate(laStored);
+            var addAnyway = await showConfirmModal({
+              tone: "info",
+              title: "This looks like a document you already added",
+              body: "The figures match " + (laStored.shortCode || laStored.name) + (laWhen ? " (added " + laWhen + ")" : "") + ". It may be the same statement downloaded again. Add it as a separate document anyway?",
+              okLabel: "Add it anyway",
+              cancelLabel: "Use the one I have",
+              dismissOnOutsideTap: false
+            });
+            if (!addAnyway) {
+              // Nothing was saved yet and this scan is not counted as an upload: hand back to the existing document.
+              realDashboardData = JSON.parse(JSON.stringify(laStored.dashboardData));
+              currentFileHash = "";
+              document.getElementById("sov").classList.remove("show");
+              resetUploadBoxVisuals();
+              document.getElementById("dz").classList.remove("read");
+              if (uploadQueue.length > 0 || uploadQueueTotal > 1) {
+                skipDuplicateFileAndContinue();
+              } else {
+                openExistingDocument(lookAlikeKey);
+              }
+              return;
+            }
+          }
+        }
         // CRITICAL fix for a real, confirmed inconsistency: without this, chat re-derives
         // income/spending/savings totals fresh, from scratch, in free text, every single
         // time it's asked — completely independently of the figures already computed
@@ -5299,6 +5472,7 @@ async function analyseRealDocument(opts) {
         // this same key against the snapshot row is what lets a restored conversation — on any
         // device — be matched back to its real extracted figures later, instead of a generic one.
         pendingUniqueKey = "real_" + docType + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+        if (currentFileHash) knownFileHashes[currentFileHash] = pendingUniqueKey;
         saveSnapshotToDb({
           docType: docType,
           income: realDashboardData.income,
@@ -5312,7 +5486,8 @@ async function analyseRealDocument(opts) {
           currency: docCurrency,
           accountId: accountId,
           docName: realDashboardData.docName,
-          docKey: pendingUniqueKey
+          docKey: pendingUniqueKey,
+          fileHash: currentFileHash
         });
       }
 
@@ -6306,7 +6481,7 @@ async function saveSnapshotToDb(snapshot) {
     var sessionResult = await sb.auth.getSession();
     var user = sessionResult.data && sessionResult.data.session ? sessionResult.data.session.user : null;
     if (!user) { console.warn("[DataDost] Cannot save snapshot — no logged-in user session"); return; }
-    var result = await sb.from("financial_snapshots").insert({
+    var row = {
       user_id: user.id,
       doc_type: snapshot.docType,
       doc_name: snapshot.docName,
@@ -6320,7 +6495,14 @@ async function saveSnapshotToDb(snapshot) {
       months_covered: snapshot.monthsCovered,
       currency: snapshot.currency,
       account_id: snapshot.accountId,
-      doc_key: snapshot.docKey    });
+      doc_key: snapshot.docKey    };
+    if (snapshot.fileHash) row.file_hash = snapshot.fileHash;
+    var result = await sb.from("financial_snapshots").insert(row);
+    if (result.error && row.file_hash && /file_hash/i.test(result.error.message || "")) {
+      // The file_hash column is not in the database yet: save without it so the upload is never lost.
+      delete row.file_hash;
+      result = await sb.from("financial_snapshots").insert(row);
+    }
     if (result.error) {
       console.error("[DataDost] Supabase snapshot insert error:", result.error.message);
       return;
@@ -6695,6 +6877,7 @@ async function deleteSelectedHistoryItems() {
     conversationHistory = [];
   }
   docKeys.forEach(function(dk) { delete sessionDocuments[dk]; });
+  Object.keys(knownFileHashes).forEach(function(h) { if (docKeys.indexOf(knownFileHashes[h]) !== -1) delete knownFileHashes[h]; });
   if (typeof renderGroupedRealDocs === "function") renderGroupedRealDocs();
 
   toast(n + " item" + (n > 1 ? "s" : "") + " deleted. 🧹");
